@@ -69,6 +69,9 @@ Proxy container args
 - --thalassa-api-url={{ .Values.proxy.thalassaApiUrl }}
 - --organisation-id={{ required "proxy.organisationId is required" .Values.proxy.organisationId }}
 - --service-account-id={{ required "proxy.serviceAccountId is required" .Values.proxy.serviceAccountId }}
+{{- if .Values.proxy.workspaceId }}
+- --workspace-id={{ .Values.proxy.workspaceId }}
+{{- end }}
 - --subject-token-file={{ .Values.projectedToken.path }}
 - --inbound-auth={{ .Values.proxy.inboundAuth }}
 - --upstream-timeout={{ .Values.proxy.upstreamTimeout }}

@@ -10,12 +10,17 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/thalassa-cloud/thalassa-observability-workspace-proxy/internal/config"
 	"github.com/thalassa-cloud/thalassa-observability-workspace-proxy/internal/wif"
 )
+
+// errWorkspaceNotAllowed is returned when a request targets a workspace other than the configured one.
+var errWorkspaceNotAllowed = errors.New("workspace not allowed")
 
 // Handler is an HTTP reverse proxy that injects a Thalassa bearer token.
 type Handler struct {
@@ -23,13 +28,15 @@ type Handler struct {
 	TokenSource  wif.TokenSource
 	Timeout      time.Duration
 	MaxBodyBytes int64
+	WorkspaceID  string
 	Logger       *slog.Logger
 
 	proxy *httputil.ReverseProxy
 }
 
 // New creates a reverse proxy bound to a single upstream host (no open proxy).
-func New(upstream *url.URL, tokens wif.TokenSource, timeout time.Duration, maxBodyBytes int64, logger *slog.Logger) (*Handler, error) {
+// workspaceID, when non-empty, limits forwarding to that workspace.
+func New(upstream *url.URL, tokens wif.TokenSource, timeout time.Duration, maxBodyBytes int64, workspaceID string, logger *slog.Logger) (*Handler, error) {
 	if upstream == nil {
 		return nil, fmt.Errorf("upstream is required")
 	}
@@ -38,6 +45,10 @@ func New(upstream *url.URL, tokens wif.TokenSource, timeout time.Duration, maxBo
 	}
 	if timeout <= 0 {
 		return nil, fmt.Errorf("timeout must be positive")
+	}
+	workspaceID = strings.TrimSpace(workspaceID)
+	if !config.ValidWorkspaceID(workspaceID) {
+		return nil, fmt.Errorf("workspace-id is invalid")
 	}
 	if logger == nil {
 		logger = slog.Default()
@@ -48,6 +59,7 @@ func New(upstream *url.URL, tokens wif.TokenSource, timeout time.Duration, maxBo
 		TokenSource:  tokens,
 		Timeout:      timeout,
 		MaxBodyBytes: maxBodyBytes,
+		WorkspaceID:  workspaceID,
 		Logger:       logger,
 	}
 
@@ -93,6 +105,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if h.WorkspaceID != "" {
+		scoped, err := scopeWorkspacePath(r.URL.Path, h.WorkspaceID)
+		if err != nil {
+			h.Logger.Warn("rejected workspace path", "path", r.URL.Path)
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		r.URL.Path = scoped
+		r.URL.RawPath = ""
+	}
+
 	if err := bufferRequestBody(w, r, h.MaxBodyBytes); err != nil {
 		return
 	}
@@ -113,6 +136,42 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	r = r.WithContext(context.WithValue(ctx, ctxTokenKey{}, token))
 	h.proxy.ServeHTTP(w, r)
+}
+
+// scopeWorkspacePath limits requestPath to workspaceID.
+// A matching /workspace/<id> prefix is kept. Any other path is rewritten onto that workspace.
+// A different workspace ID is rejected. An empty workspaceID returns requestPath unchanged.
+func scopeWorkspacePath(requestPath, workspaceID string) (string, error) {
+	if workspaceID == "" {
+		return requestPath, nil
+	}
+	if !config.ValidWorkspaceID(workspaceID) {
+		return "", errWorkspaceNotAllowed
+	}
+
+	p := requestPath
+	if p == "" {
+		p = "/"
+	}
+	p = path.Clean(p)
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+
+	const workspaceRoot = "/workspace"
+	allowed := workspaceRoot + "/" + workspaceID
+
+	if p == workspaceRoot || strings.HasPrefix(p, workspaceRoot+"/") {
+		if p == allowed || strings.HasPrefix(p, allowed+"/") {
+			return p, nil
+		}
+		return "", errWorkspaceNotAllowed
+	}
+
+	if p == "/" {
+		return allowed + "/", nil
+	}
+	return allowed + p, nil
 }
 
 // bufferRequestBody keeps the body so an upstream 401 can be retried once.

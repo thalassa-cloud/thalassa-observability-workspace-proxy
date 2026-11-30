@@ -76,6 +76,8 @@ proxy:
   thalassaApiUrl: "https://api.thalassa.cloud"
   organisationId: ""
   serviceAccountId: ""
+  # When set, only this workspace is proxied. Paths without /workspace/<id> are rewritten onto it.
+  workspaceId: ""
   inboundAuth: "rbac"
   authAudience: "https://observability-workspace-proxy.observability.svc"
   rbac:

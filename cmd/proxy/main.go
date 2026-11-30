@@ -64,7 +64,14 @@ func run() int {
 	// Refresh before the skew window even when the Service has no traffic.
 	go tokenClient.RunRefreshLoop(ctx)
 
-	proxyHandler, err := proxy.New(cfg.Upstream, tokenClient, cfg.UpstreamTimeout, cfg.MaxBodyBytes, logger)
+	proxyHandler, err := proxy.New(
+		cfg.Upstream,
+		tokenClient,
+		cfg.UpstreamTimeout,
+		cfg.MaxBodyBytes,
+		cfg.WorkspaceID,
+		logger,
+	)
 	if err != nil {
 		logger.Error("create proxy", "error", err.Error())
 		return 1
@@ -236,6 +243,11 @@ func parseFlags(args []string) (config.Config, error) {
 		0,
 		"Max request body size in bytes (0 = unlimited)",
 	)
+	workspaceID := fs.String(
+		"workspace-id",
+		config.EnvOr("THALASSA_WORKSPACE_ID", ""),
+		"Optional workspace ID. When set, only this workspace is proxied",
+	)
 	metricsAddress := fs.String(
 		"metrics-address",
 		config.EnvOr("METRICS_ADDRESS", config.DefaultMetricsAddress),
@@ -264,6 +276,7 @@ func parseFlags(args []string) (config.Config, error) {
 		TLSKeyFile:           *tlsKeyFile,
 		UpstreamTimeout:      *upstreamTimeout,
 		MaxBodyBytes:         *maxBodyBytes,
+		WorkspaceID:          strings.TrimSpace(*workspaceID),
 		MetricsAddress:       *metricsAddress,
 	}
 
