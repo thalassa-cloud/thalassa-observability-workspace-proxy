@@ -4,9 +4,13 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 )
+
+// workspaceIDPattern is a single path segment: it cannot contain a slash, dot-dot, or whitespace.
+var workspaceIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 const (
 	InboundAuthNone        = "none"
@@ -46,7 +50,19 @@ type Config struct {
 	UpstreamTimeout time.Duration
 	MaxBodyBytes    int64
 
+	// WorkspaceID, when set, limits the proxy to a single workspace path.
+	// Empty means every path is forwarded unchanged.
+	WorkspaceID string
+
 	MetricsAddress string
+}
+
+// ValidWorkspaceID reports whether id is empty or a single safe path segment.
+func ValidWorkspaceID(id string) bool {
+	if id == "" {
+		return true
+	}
+	return workspaceIDPattern.MatchString(id)
 }
 
 // Validate fails closed when required fields are missing or inconsistent.
@@ -86,6 +102,10 @@ func (c *Config) Validate() error {
 	}
 	if c.MaxBodyBytes < 0 {
 		return fmt.Errorf("max-body-bytes must be non-negative")
+	}
+	c.WorkspaceID = strings.TrimSpace(c.WorkspaceID)
+	if !ValidWorkspaceID(c.WorkspaceID) {
+		return fmt.Errorf("workspace-id must match %s", workspaceIDPattern.String())
 	}
 
 	switch c.InboundAuth {

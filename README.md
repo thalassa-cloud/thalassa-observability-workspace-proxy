@@ -67,6 +67,7 @@ Flags and matching environment variables:
 | `--thalassa-api-url` | `THALASSA_API_URL` | Default `https://api.thalassa.cloud` |
 | `--organisation-id` | `THALASSA_ORGANISATION_ID` | Required |
 | `--service-account-id` | `THALASSA_SERVICE_ACCOUNT_ID` | Required Thalassa SA to impersonate |
+| `--workspace-id` | `THALASSA_WORKSPACE_ID` | Optional. When set, only this workspace is proxied |
 | `--subject-token-file` | `THALASSA_SUBJECT_TOKEN_FILE` | Projected K8s JWT path |
 | `--inbound-auth` | `INBOUND_AUTH` | `none` \| `tokenreview` \| `rbac` |
 | `--auth-audience` | `AUTH_AUDIENCE` | Required when inbound auth ≠ `none` |
@@ -80,6 +81,7 @@ Security behaviour:
 - Tokens and Authorization values are never logged.
 - Missing token file, exchange failure, or inbound auth failure fails closed (401/403/502).
 - Upstream is a single configured host (not an open proxy).
+- When `--workspace-id` is set, only that workspace is forwarded. `/workspace/<id>` and `/workspace/<id>/...` pass through. A path with no workspace prefix is rewritten onto the configured workspace (`/api/v1/push` becomes `/workspace/<id>/api/v1/push`). Any other workspace ID is rejected with 403 before a token is exchanged.
 
 Probes: `GET /healthz` (liveness), `GET /readyz` (ready when a cached Thalassa token is unexpired). The proxy refreshes the token in the background before `--token-refresh-skew`, so an idle Service stays Ready. Metrics: `GET /metrics` on `--metrics-address`.
 

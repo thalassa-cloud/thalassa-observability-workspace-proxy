@@ -29,9 +29,10 @@ func TestConfigValidate(t *testing.T) {
 	}
 
 	tests := []struct {
-		name    string
-		mutate  func(*Config)
-		wantErr string
+		name            string
+		mutate          func(*Config)
+		wantErr         string
+		wantWorkspaceID string
 	}{
 		{
 			name: "valid none",
@@ -92,6 +93,40 @@ func TestConfigValidate(t *testing.T) {
 				c.RBACNamespace = "observability"
 			},
 		},
+		{
+			name: "empty workspace id",
+			mutate: func(c *Config) {
+				c.WorkspaceID = "  "
+			},
+		},
+		{
+			name: "valid workspace id",
+			mutate: func(c *Config) {
+				c.WorkspaceID = " obsw-1 "
+			},
+			wantWorkspaceID: "obsw-1",
+		},
+		{
+			name: "workspace id with slash",
+			mutate: func(c *Config) {
+				c.WorkspaceID = "obsw/other"
+			},
+			wantErr: "workspace-id must match",
+		},
+		{
+			name: "workspace id dotdot",
+			mutate: func(c *Config) {
+				c.WorkspaceID = ".."
+			},
+			wantErr: "workspace-id must match",
+		},
+		{
+			name: "workspace id with space",
+			mutate: func(c *Config) {
+				c.WorkspaceID = "obsw 1"
+			},
+			wantErr: "workspace-id must match",
+		},
 	}
 
 	for _, tt := range tests {
@@ -103,6 +138,7 @@ func TestConfigValidate(t *testing.T) {
 			err := cfg.Validate()
 			if tt.wantErr == "" {
 				require.NoError(t, err)
+				require.Equal(t, tt.wantWorkspaceID, cfg.WorkspaceID)
 				return
 			}
 			require.Error(t, err)
